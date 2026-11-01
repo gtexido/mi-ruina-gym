@@ -61,3 +61,28 @@ test('Plan N permite pesos y notas, pero nunca ejercicios ni pestañas de seguim
   assert.equal(other.post({spreadsheetId:'fixture-id',changes:[{sheet:'Seguimiento General',row:3,col:6,value:'8'}]}).ok, false);
   assert.equal(other.writes.length, 0);
 });
+
+test('Zona media acepta el peso del entrenamiento del mismo día y rechaza el resto de la sección', () => {
+  const writes = [];
+  const rows = [
+    ['DÍA 1'],
+    ['ZONA MEDIA:', 'Video', 'Series', 'Descanso'],
+    ['Oblicuos', '', '3x20', '20`', '', '10kl', ''],
+    ['Superman', '', '2x15', '20`'],
+    ['ENTRENAMIENTO'],
+    ['Ejercicio', 'Video', 'Series', 'Descanso', 'RPE', 'Peso', 'Observaciones'],
+    ['Remo', '', '3x8', '2`', '3', '12kl', '']
+  ];
+  const sheet = { getDataRange: () => ({ getValues: () => rows }), getRange: (row, col) => ({ setValue: value => writes.push({ row, col, value }) }) };
+  const context = vm.createContext({
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'fixture-id', getSheetByName: name => name === 'Semana 1' ? sheet : null }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
+  });
+  vm.runInContext(source, context);
+  const post = changes => JSON.parse(context.doPost({ postData: { contents: JSON.stringify({ spreadsheetId: 'fixture-id', changes }) } }).text);
+  assert.equal(post([{ sheet: 'Semana 1', row: 3, col: 6, value: '9' }]).ok, true);
+  assert.deepEqual(writes, [{ row: 3, col: 6, value: '9' }]);
+  // Superman pertenece a la misma sección de Zona media y hereda la columna de peso del día.
+  assert.equal(post([{ sheet: 'Semana 1', row: 4, col: 6, value: '9' }]).ok, true);
+  assert.equal(writes.length, 2);
+});

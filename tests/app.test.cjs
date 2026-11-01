@@ -102,7 +102,7 @@ test('un enlace de Vane abre su plan sin heredar registros ni conexión de Gusta
   assert.equal(app.read('edits')[KEY].weight, '25');
   assert.equal(app.read('edits')[KEY].obs, 'Nota previa de Gustavo');
   assert.equal(app.read('currentProfile.webhook'), gusEndpoint);
-  assert.equal(app.read('book[0].days[0].focus'), 'Espalda - Hombros');
+  assert.equal(app.read('book[0].days[0].focus'), 'Entrenamiento');
   await app.load(VANE);
   assert.equal(app.read('edits')[KEY].weight, '9');
   assert.equal(app.read('completed')[KEY], true);
@@ -112,6 +112,27 @@ test('un enlace de Vane abre su plan sin heredar registros ni conexión de Gusta
   assert.equal(app.read('edits')[KEY].weight, '25');
   for (const [key, value] of Object.entries(seed)) if (key !== 'rt_sheetUrl') assert.equal(app.storage.getItem(key), value);
   assert.equal(app.requests.filter(r => r.method === 'POST').length, 0);
+});
+
+test('Zona media usa el peso del entrenamiento del mismo día y no inserta HTML del nombre', async () => {
+  const hostile = '<img src=x onerror="window.pwned=1">';
+  const book = { SheetNames: ['Semana 1'], Sheets: { 'Semana 1': [
+    ['DÍA 1'],
+    ['ZONA MEDIA:', 'Video', 'Series', 'Descanso'],
+    [hostile, '', '3x20', '20`', '', '10kl', 'nota zona'],
+    ['ENTRENAMIENTO'],
+    ['Ejercicio', 'Video', 'Series', 'Descanso', 'RPE', 'Peso', 'Observaciones'],
+    ['Remo', '', '3x8', '2`', '3', '12kl', ''],
+  ] } };
+  const app = start({ workbooks: { [VANE]: book } });
+  await app.load(VANE);
+  const zona = app.read('book[0].days[0].sections[0].exercises[0]');
+  assert.equal(zona.name, '<img src=x onerror="window.pwned=1">');
+  assert.equal(zona.weight, '10kl');
+  assert.equal(zona.weightInferred, true);
+  assert.equal(zona.cols.weight, 6);
+  assert.doesNotMatch(app.elements.get('panels').innerHTML, /<img src=x/);
+  assert.match(app.elements.get('panels').innerHTML, /&lt;img src=x/);
 });
 
 test('cada rutina recuerda su día al volver y al reabrir la app', async () => {

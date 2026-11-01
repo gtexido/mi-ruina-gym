@@ -22,6 +22,23 @@ function doGet() {
   });
 }
 
+// Busca, hacia abajo y dentro del mismo día, el encabezado de ejercicios con columna de peso.
+// Espeja forwardWeightHeader de index.html.
+function forwardWeightHeader_(rows, from) {
+  for (var j = from + 1; j < rows.length; j++) {
+    var row = rows[j] || [];
+    var labels = row.map(normalize_);
+    if (/^dia\s*\d+/.test(labels[0] || '')) return null;
+    var isHeaderRow = labels.indexOf('ejercicio') >= 0 && labels.some(function(v) { return v.indexOf('series') >= 0; });
+    if (!isHeaderRow) continue;
+    var weight = labels.findIndex(function(v) { return v.indexOf('peso') >= 0; });
+    if (weight < 0) return null;
+    var observations = labels.map(function(v, n) { return v.indexOf('observ') >= 0 ? n : -1; }).filter(function(n) { return n >= 0; });
+    return { weight: weight, observations: observations };
+  }
+  return null;
+}
+
 // Reproduce la identificación de encabezados del lector, sin modificar el plan.
 function editableColumns_(rows, rowNumber) {
   var allowed = [];
@@ -39,6 +56,10 @@ function editableColumns_(rows, rowNumber) {
     if (header || sectionHeader) {
       var weight = labels.findIndex(function(v) { return v.indexOf('peso') >= 0; });
       var observations = labels.map(function(v, n) { return v.indexOf('observ') >= 0 ? n : -1; }).filter(function(n) { return n >= 0; });
+      if (weight < 0 && first.indexOf('zona media') >= 0) {
+        var reference = forwardWeightHeader_(rows, i);
+        if (reference) { weight = reference.weight; observations = reference.observations; }
+      }
       allowed = [];
       if (weight >= 0) allowed.push(weight + 1);
       if (observations.length) allowed.push(observations[observations.length - 1] + 1);

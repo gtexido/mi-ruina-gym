@@ -135,13 +135,10 @@ function focusFromSection(sec){
   let s=sec.replace(/entrada en calor|zona media|entrenamiento/ig,'').replace(/[():]/g,'').replace(/\s+/g,' ').trim();
   return s || '';
 }
-function defaultFocusByDay(label,sourceId=DEFAULT_SHEET_ID){
-  if(sourceId!==DEFAULT_SHEET_ID)return 'Entrenamiento';
-  const n=Number((label||'').match(/\d+/)?.[0]||0);
-  if(n===1)return 'Espalda - Hombros';
-  if(n===2)return 'Pecho - Tríceps';
-  if(n===3)return 'Piernas - Bíceps';
-  return '—';
+function defaultFocusByDay(){
+  // El foco sale del encabezado ENTRENAMIENTO de la planilla. Sin ese dato,
+  // no se inventa un nombre a partir del número de día.
+  return 'Entrenamiento';
 }
 function ensureSection(day, title){
   let sec=day.sections.find(s=>norm(s.title)===norm(title));
@@ -161,8 +158,21 @@ function addExercise(curSec,row,map,rowNumber){
     weight:map.weight>=0?clean(row[map.weight]):'',
     obs:map.obs>=0?clean(row[map.obs]):'',
     row:rowNumber,
+    weightInferred:!!map.inferredWeight,
     cols:{weight:map.weight>=0?map.weight+1:null,obs:map.obs>=0?map.obs+1:null}
   });
+}
+// Busca, hacia abajo y dentro del mismo día, el encabezado de ejercicios que tiene columna de peso.
+function forwardWeightHeader(rows,from){
+  for(let j=from+1;j<rows.length;j++){
+    const row=rows[j]||[];
+    if(isDay(clean(row[0])))return null;
+    if(isHeader(row)){
+      const m=headerMap(row,0);
+      return m.weight>=0?{weight:m.weight,obs:m.obs}:null;
+    }
+  }
+  return null;
 }
 function parseSheet(name,rows,sourceId=DEFAULT_SHEET_ID){
   let days=[], curDay=null, curSec=null, map=null;
@@ -188,7 +198,14 @@ function parseSheet(name,rows,sourceId=DEFAULT_SHEET_ID){
         curDay.focus=focusFromSection(secTitle)||curDay.focus||defaultFocusByDay(curDay.label,sourceId);
       }
       // Muchas filas de sección son también encabezado: "Zona media:" + Video + Series + Descanso.
-      if(rowHasColumnHeader(row)) map=headerMap(row,0);
+      if(rowHasColumnHeader(row)){
+        map=headerMap(row,0);
+        // Zona media no repite la columna de peso: usa la del entrenamiento del mismo día.
+        if(norm(secTitle).includes('zona media') && map.weight<0){
+          const ref=forwardWeightHeader(rows,r);
+          if(ref){map.weight=ref.weight;map.inferredWeight=true;if(map.obs<0)map.obs=ref.obs;}
+        }
+      }
       continue;
     }
 
@@ -276,8 +293,8 @@ function saveSession(){
   currentProfile.lastSession={sheetName:book[activeSheet].name,dayIdx:activeDay};
   persistProfile();
 }
-function renderWeeks(){document.getElementById('weekTabs').innerHTML=book.map((s,i)=>`<button class="tab ${i===activeSheet?'active':''}" onclick="activeSheet=${i};activeDay=0;saveSession();render()">${s.name}</button>`).join('');setTimeout(()=>document.querySelector('.tab.active')?.scrollIntoView({inline:'center',block:'nearest'}),50)}
-function renderDays(){const s=book[activeSheet];document.getElementById('dayTabs').innerHTML=(s?.days||[]).map((d,i)=>`<button class="daytab ${i===activeDay?'active':''}" onclick="activeDay=${i};saveSession();renderDays();renderPanels();"><div class="dayname">${d.label}</div><div class="daysub">${d.focus||'—'}</div></button>`).join('')}
+function renderWeeks(){document.getElementById('weekTabs').innerHTML=book.map((s,i)=>`<button class="tab ${i===activeSheet?'active':''}" onclick="activeSheet=${i};activeDay=0;saveSession();render()">${escapeHtml(s.name)}</button>`).join('');setTimeout(()=>document.querySelector('.tab.active')?.scrollIntoView({inline:'center',block:'nearest'}),50)}
+function renderDays(){const s=book[activeSheet];document.getElementById('dayTabs').innerHTML=(s?.days||[]).map((d,i)=>`<button class="daytab ${i===activeDay?'active':''}" onclick="activeDay=${i};saveSession();renderDays();renderPanels();"><div class="dayname">${escapeHtml(d.label)}</div><div class="daysub">${escapeHtml(d.focus||'—')}</div></button>`).join('')}
 function renderPanels(){
   const s=book[activeSheet], d=s?.days[activeDay];
   const el=document.getElementById('panels');
@@ -289,11 +306,11 @@ function renderPanels(){
     const total=sec.exercises.length;
     let doneSec=0, startEi=ei;
     sec.exercises.forEach(()=>{ if(completed[key(activeSheet,activeDay,startEi++)]) doneSec++; });
-    html+=`<button class="section" onclick="toggleSection('${secKey}')"><span class="arrow">${isCollapsed?'▶':'▼'}</span><span>${sec.title}</span><span class="counter">${doneSec}/${total}</span></button>`;
+    html+=`<button class="section" data-k="${escapeHtml(secKey)}" onclick="toggleSection(this.dataset.k)"><span class="arrow">${isCollapsed?'▶':'▼'}</span><span>${escapeHtml(sec.title)}</span><span class="counter">${doneSec}/${total}</span></button>`;
     if(isCollapsed){html+=`<div class="collapsed-note">Sección contraída · tocá para ver ejercicios</div>`; ei+=total; return;}
     sec.exercises.forEach(ex=>{
       const k=key(activeSheet,activeDay,ei), ed=edits[k]||{}, done=!!completed[k], wt=ed.weight??ex.weight, ob=ed.obs??ex.obs, vid=(ex.video.match(/(?:shorts\/|v=|youtu\.be\/)([A-Za-z0-9_-]{11})/)||[])[1];
-      html+=`<div class="card ${done?'done':''}" id="c_${ei}"><div class="ctop"><div class="chead"><div class="ename">${ex.name}</div><div class="check" onclick="toggleDone('${k}')">${done?'✓':'○'}</div></div><div class="badges">${ex.reps?`<span class="badge b-reps">🔁 ${ex.reps}</span>`:''}${ex.rest?`<span class="badge b-rest">⏱ ${ex.rest}</span>`:''}${ex.rpe?`<span class="badge b-rpe">RPE ${ex.rpe}</span>`:''}${wt?`<span class="badge b-weight">🏋️ ${wt}</span>`:''}</div><div class="fields"><div class="field"><label>🏋️ Peso</label><input value="${escapeHtml(wt)}" placeholder="ej. 20 kg" oninput="edit('${k}','weight',this.value)"></div><div class="field"><label>📌 Observaciones</label><input value="${escapeHtml(ob)}" placeholder="Notas…" oninput="edit('${k}','obs',this.value)"></div></div></div>${vid?`<button class="video" onclick="toggleVideo(this,'${vid}')"><span>▶ Técnica / video</span><span>▼</span></button><div class="vbox"></div>`:''}</div>`;
+      html+=`<div class="card ${done?'done':''}" id="c_${ei}"><div class="ctop"><div class="chead"><div class="ename">${escapeHtml(ex.name)}</div><div class="check" data-k="${escapeHtml(k)}" onclick="toggleDone(this.dataset.k)">${done?'✓':'○'}</div></div><div class="badges">${ex.reps?`<span class="badge b-reps">🔁 ${escapeHtml(ex.reps)}</span>`:''}${ex.rest?`<span class="badge b-rest">⏱ ${escapeHtml(ex.rest)}</span>`:''}${ex.rpe?`<span class="badge b-rpe">RPE ${escapeHtml(ex.rpe)}</span>`:''}${wt?`<span class="badge b-weight">🏋️ ${escapeHtml(wt)}</span>`:''}</div><div class="fields"><div class="field"><label>🏋️ Peso</label><input value="${escapeHtml(wt)}" placeholder="ej. 20 kg" data-k="${escapeHtml(k)}" oninput="edit(this.dataset.k,'weight',this.value)"></div><div class="field"><label>📌 Observaciones</label><input value="${escapeHtml(ob)}" placeholder="Notas…" data-k="${escapeHtml(k)}" oninput="edit(this.dataset.k,'obs',this.value)"></div></div></div>${vid?`<button class="video" onclick="toggleVideo(this,'${vid}')"><span>▶ Técnica / video</span><span>▼</span></button><div class="vbox"></div>`:''}</div>`;
       ei++;
     });
   });
@@ -304,7 +321,7 @@ function updateQuickbar(){
   const s=book[activeSheet], d=s?.days[activeDay]; const qb=document.getElementById('quickbar'); if(!qb||!d)return;
   let total=0,done=0,ei=0; d.sections.forEach(sec=>sec.exercises.forEach(()=>{total++; if(completed[key(activeSheet,activeDay,ei)]) done++; ei++;}));
   const pct=total?Math.round(done/total*100):0;
-  qb.innerHTML=`<div class="quick-main">${s.name} · ${d.label} · ${d.focus||''}</div><div class="quick-sub">${done}/${total} · ${pct}%</div>`;
+  qb.innerHTML=`<div class="quick-main">${escapeHtml(s.name)} · ${escapeHtml(d.label)} · ${escapeHtml(d.focus||'')}</div><div class="quick-sub">${done}/${total} · ${pct}%</div>`;
 }
 function escapeHtml(s){return clean(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
 function toggleVideo(btn,vid){const box=btn.nextElementSibling;const open=box.classList.toggle('open');btn.querySelector('span:last-child').textContent=open?'▲':'▼';box.innerHTML=open?`<iframe src="https://www.youtube.com/embed/${vid}" allowfullscreen loading="lazy"></iframe>`:''}
@@ -327,7 +344,9 @@ async function saveRemote(){
       d.sections.forEach(sec=>sec.exercises.forEach(ex=>{
         const ed=edits[key(si,di,ei++)];
         if(!ed)return;
-        if(ed.weight!==undefined && ex.cols.weight)changes.push({sheet:s.name,row:ex.row,col:ex.cols.weight,value:ed.weight});
+        // El envío antiguo rechaza el lote entero si incluye una columna que no conoce.
+        const legacyBlocked=profile.webhookMode==='legacy' && ex.weightInferred;
+        if(ed.weight!==undefined && ex.cols.weight && !legacyBlocked)changes.push({sheet:s.name,row:ex.row,col:ex.cols.weight,value:ed.weight});
         if(ed.obs!==undefined && ex.cols.obs)changes.push({sheet:s.name,row:ex.row,col:ex.cols.obs,value:ed.obs});
       }));
     }));
