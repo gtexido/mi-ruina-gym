@@ -135,10 +135,35 @@ function focusFromSection(sec){
   let s=sec.replace(/entrada en calor|zona media|entrenamiento/ig,'').replace(/[():]/g,'').replace(/\s+/g,' ').trim();
   return s || '';
 }
-function defaultFocusByDay(){
-  // El foco sale del encabezado ENTRENAMIENTO de la planilla. Sin ese dato,
-  // no se inventa un nombre a partir del número de día.
-  return 'Entrenamiento';
+// El nombre del día sale de la planilla: "DÍA 1 - Piernas" o "ENTRENAMIENTO (Piernas)".
+// Si la planilla no lo trae, se arma con los grupos musculares de los ejercicios del
+// bloque Entrenamiento. Si tampoco se reconoce ninguno, se muestra "Entrenamiento".
+function focusFromDayLabel(v){
+  return clean(v).replace(/^d[ií]a\s*\d+\s*[-–—:.·|]*\s*/i,'').trim();
+}
+const MUSCLE_GROUPS=[
+  ['Piernas',['sentadilla','prensa','estocada','zancada','bulgara','cuadri','isquio','femoral','gemelo','pantorrilla','hip thrust','peso muerto','gluteo','aductor','abductor','camilla','sillon','step up','subida','cajon','extension de rodilla','elevacion de cadera']],
+  ['Hombros',['hombro','landmine','vuelo','elevacion lateral','elevaciones laterales','press militar','arnold','face pull','pull face','pajaro','menton']],
+  ['Tríceps',['tricep','ticep','frances','patada de','extension de codo','press cerrado','trasnuca']],
+  ['Bíceps',['bicep','curl','martillo']],
+  ['Pecho',['pecho','press banco','press plano','press inclinado','press declinado','apertura','pec deck','peck deck','fondos','flexion','cruce']],
+  ['Espalda',['remo','jalon','dominada','dorsal','pulldown','pull over','serrucho','espalda','lumbar']]
+];
+function muscleOf(name){
+  const n=norm(name);
+  for(const [group,words] of MUSCLE_GROUPS){ if(words.some(w=>n.includes(w))) return group; }
+  return '';
+}
+function inferFocus(day){
+  const main=day.sections.filter(s=>norm(s.title).includes('entrenamiento'));
+  const pool=(main.length?main:day.sections).flatMap(s=>s.exercises);
+  const counts=new Map();
+  pool.forEach(ex=>{const g=muscleOf(ex.name); if(g)counts.set(g,(counts.get(g)||0)+1);});
+  if(!counts.size)return '';
+  const ranked=[...counts.entries()].sort((a,b)=>b[1]-a[1]);
+  let picked=ranked.filter(([,c])=>c>=2);
+  if(!picked.length)picked=ranked.slice(0,2);
+  return picked.slice(0,3).map(([g])=>g).join(' - ');
 }
 function ensureSection(day, title){
   let sec=day.sections.find(s=>norm(s.title)===norm(title));
@@ -185,7 +210,7 @@ function parseSheet(name,rows,sourceId=DEFAULT_SHEET_ID){
     if(!row.some(x=>clean(x))) continue;
 
     if(isDay(c0)){
-      curDay={label:'DÍA '+dayNum(c0),focus:defaultFocusByDay(c0,sourceId),sections:[]};
+      curDay={label:'DÍA '+dayNum(c0),focus:focusFromDayLabel(c0),sections:[]};
       days.push(curDay); curSec=null; map=null; continue;
     }
     if(!curDay) continue;
@@ -194,8 +219,9 @@ function parseSheet(name,rows,sourceId=DEFAULT_SHEET_ID){
     if(secTitle){
       curSec=ensureSection(curDay,secTitle);
       map=null;
-      if(norm(secTitle).includes('entrenamiento')){
-        curDay.focus=focusFromSection(secTitle)||curDay.focus||defaultFocusByDay(curDay.label,sourceId);
+      // En la pestaña de casa, el título "ENTRENAMIENTO EN CASA" no es el nombre de un grupo muscular.
+      if(!isHome && norm(secTitle).includes('entrenamiento')){
+        curDay.focus=focusFromSection(secTitle)||curDay.focus;
       }
       // Muchas filas de sección son también encabezado: "Zona media:" + Video + Series + Descanso.
       if(rowHasColumnHeader(row)){
@@ -222,10 +248,7 @@ function parseSheet(name,rows,sourceId=DEFAULT_SHEET_ID){
   days=days.filter(d=>d.sections.some(s=>s.exercises.length));
   days.forEach(d=>{
     d.sections=d.sections.filter(s=>s.exercises.length);
-    if(!d.focus){
-      const ent=d.sections.find(s=>norm(s.title).includes('entrenamiento'));
-      d.focus=focusFromSection(ent?.title)||defaultFocusByDay(d.label,sourceId);
-    }
+    if(!d.focus) d.focus=inferFocus(d)||'Entrenamiento';
   });
   return {name,days};
 }

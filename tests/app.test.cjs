@@ -94,7 +94,7 @@ test('un enlace de Vane abre su plan sin heredar registros ni conexión de Gusta
   assert.equal(app.document.title, 'Mi Rutina — Vane');
   assert.match(app.elements.get('panels').innerHTML, /Movilidad Vane/);
   assert.doesNotMatch(app.elements.get('panels').innerHTML, /Nota previa de Gustavo/);
-  assert.equal(app.read('book[0].days[0].focus'), 'Entrenamiento');
+  assert.equal(app.read('book[0].days[0].focus'), 'Piernas');
   app.context.edit(KEY, 'weight', '9');
   app.context.edit(KEY, 'obs', 'Nota de Vane');
   app.context.toggleDone(KEY);
@@ -102,7 +102,7 @@ test('un enlace de Vane abre su plan sin heredar registros ni conexión de Gusta
   assert.equal(app.read('edits')[KEY].weight, '25');
   assert.equal(app.read('edits')[KEY].obs, 'Nota previa de Gustavo');
   assert.equal(app.read('currentProfile.webhook'), gusEndpoint);
-  assert.equal(app.read('book[0].days[0].focus'), 'Entrenamiento');
+  assert.equal(app.read('book[0].days[0].focus'), 'Espalda');
   await app.load(VANE);
   assert.equal(app.read('edits')[KEY].weight, '9');
   assert.equal(app.read('completed')[KEY], true);
@@ -133,6 +133,43 @@ test('Zona media usa el peso del entrenamiento del mismo día y no inserta HTML 
   assert.equal(zona.cols.weight, 6);
   assert.doesNotMatch(app.elements.get('panels').innerHTML, /<img src=x/);
   assert.match(app.elements.get('panels').innerHTML, /&lt;img src=x/);
+});
+
+test('el nombre del día sale de la planilla y, si falta, de los ejercicios', async () => {
+  const book = { SheetNames: ['Semana 1', 'Entrenamiento en casa'], Sheets: {
+    'Semana 1': [
+      ['DÍA 1 - Tren superior'],
+      ['ENTRENAMIENTO'],
+      ['Ejercicio', 'Video', 'Series', 'Descanso', 'RPE', 'Peso', 'Observaciones'],
+      ['Sentadilla hack', '', '3x8', '2`', '3', '', ''],
+      ['DÍA 2'],
+      ['ENTRENAMIENTO (Glúteos)'],
+      ['Ejercicio', 'Video', 'Series', 'Descanso', 'RPE', 'Peso', 'Observaciones'],
+      ['Remo', '', '3x8', '2`', '3', '', ''],
+      ['DÍA 3'],
+      ['ENTRENAMIENTO'],
+      ['Ejercicio', 'Video', 'Series', 'Descanso', 'RPE', 'Peso', 'Observaciones'],
+      ['Prensa 45', '', '3x8', '2`', '3', '', ''],
+      ['Dorsalera agarre neutro', '', '3x8', '2`', '3', '', ''],
+      ['Curl con barra', '', '3x8', '2`', '3', '', ''],
+      ['Sentadilla goblet', '', '3x8', '2`', '3', '', ''],
+      ['Dominadas', '', '3x8', '2`', '3', '', ''],
+      ['DÍA 4'],
+      ['ENTRENAMIENTO'],
+      ['Ejercicio', 'Video', 'Series', 'Descanso', 'RPE', 'Peso', 'Observaciones'],
+      ['Movimiento desconocido', '', '3x8', '2`', '3', '', '']
+    ],
+    'Entrenamiento en casa': [
+      ['ENTRENAMIENTO EN CASA'],
+      ['ENTRENAMIENTO'],
+      ['Ejercicio', 'Video', 'Series', 'Descanso', 'RPE', 'Observaciones'],
+      ['Sentadilla libre', '', '4x12', '1', '3', '']
+    ]
+  } };
+  const app = start({ workbooks: { [VANE]: book } });
+  await app.load(VANE);
+  const focus = app.read('book.map(s => s.days.map(d => d.focus))');
+  assert.deepEqual(focus, [['Tren superior', 'Glúteos', 'Piernas - Espalda', 'Entrenamiento'], ['Entrenamiento en casa']]);
 });
 
 test('cada rutina recuerda su día al volver y al reabrir la app', async () => {
