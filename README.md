@@ -14,7 +14,7 @@ https://TU-DOMINIO/?rutina=ID_DE_LA_PLANILLA&nombre=Nombre
 
 Sin parámetros, se abre la última planilla cargada correctamente en ese navegador. Si nunca se configuró una, se conserva la fuente original de Gustavo. Un enlace inválido no carga silenciosamente la planilla original.
 
-El formato compatible incluye pestañas `Semana N` o `Entrenamiento en casa`, días `DÍA N`, encabezados de ejercicios y columnas de series, descanso, peso y observaciones. Las rutinas pueden tener ejercicios diferentes. Para otras planillas también se admiten pestañas `Plan N`, ordenadas por número junto con las semanas, y se leen los valores tal como aparecen en Excel. Esto evita mostrar números internos en celdas con formato de hora o fecha. Se conservan el lector, las pestañas y las etiquetas anteriores para la planilla original de Gustavo.
+El formato compatible incluye pestañas `Semana N` o `Entrenamiento en casa`, días `DÍA N`, encabezados de ejercicios y columnas de series, descanso, peso y observaciones. Las rutinas pueden tener ejercicios diferentes. Para otras planillas también se admiten pestañas `Plan N`, ordenadas por número junto con las semanas, y se leen los valores tal como aparecen en Excel. Esto evita mostrar números internos en celdas con formato de hora o fecha. El nombre de cada día sale de la planilla: `DÍA 1 - Piernas` o el encabezado `ENTRENAMIENTO (Piernas - Bíceps)`. Si la planilla no lo trae, la app lo arma con los grupos musculares que reconoce en los ejercicios del bloque Entrenamiento (por ejemplo, "Piernas - Espalda"). Si no reconoce ninguno, muestra "Entrenamiento". Es una aproximación por palabras clave: escribir el nombre en la planilla siempre tiene prioridad. En la zona media, el peso y las observaciones usan las columnas del entrenamiento del mismo día.
 
 Las pestañas de seguimiento sin ejercicios no se incorporan al entrenamiento. Peso y observaciones son columnas opcionales: los registros pueden guardarse localmente, pero solo se envían a Google Sheets los campos cuya columna existe en el encabezado. La app no agrega columnas ni modifica la estructura de la planilla.
 
@@ -37,7 +37,7 @@ La carga y el registro local funcionan sin Apps Script. Las conexiones nuevas us
 3. La app consulta la identidad de la planilla y rechaza otro ID antes de enviar registros.
 4. El script valida el ID y el lote completo; solo acepta columnas de peso y observaciones en filas de ejercicios.
 
-No se despliega ni modifica ningún Apps Script por actualizar este repositorio. El script nuevo requiere el cliente nuevo; no instalarlo sobre una conexión que todavía utilice el cliente anterior.
+No se despliega ni modifica ningún Apps Script por actualizar este repositorio. El script nuevo requiere el cliente nuevo; no instalarlo sobre una conexión que todavía utilice el cliente anterior. Para que la zona media acepte pesos y observaciones, el script de cada planilla debe actualizarse y volver a publicarse. Con el envío antiguo de Gustavo, esos cambios no se envían para evitar que se rechace el lote completo; quedan guardados en el dispositivo.
 
 La conexión antigua de Gustavo mantiene el envío anterior, aislado a su planilla. Como utiliza `no-cors`, la app informa que el envío se realizó y pide confirmar el resultado en la planilla. No presenta ese envío como un guardado verificado. Las conexiones nuevas solo muestran confirmación cuando reciben una respuesta válida del destino.
 
